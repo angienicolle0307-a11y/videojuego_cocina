@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sazón Callejero — Cocina Colombiana 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script defer src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
+  <script defer src="js/config/constants.js"></script>
+  <script defer src="js/config/recipes.js"></script>
+  <script defer src="js/config/levels.js"></script>
+  <script defer src="js/core/InputManager.js"></script>
+  <script defer src="js/core/TouchControls.js"></script>
+  <script defer src="js/entities/FoodItem.js"></script>
+  <script defer src="js/entities/Station.js"></script>
+  <script defer src="js/entities/Player.js"></script>
+  <script defer src="js/entities/StreetEnvironment.js"></script>
+  <script defer src="js/entities/FireSystem.js"></script>
+  <script defer src="js/systems/OrderManager.js"></script>
+  <script defer src="js/systems/InteractionSystem.js"></script>
+  <script defer src="js/ui/HUD.js"></script>
+  <script defer src="js/audio/AudioEngine.js"></script>
+  <script defer src="/socket.io/socket.io.js"></script>
+  <script defer src="js/net/NetworkClient.js"></script>
+  <script defer src="js/core/GameEngine.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <!-- Contenedor principal del canvas 3D -->
+  <div id="game-container"></div>
+
+  <!-- Capa de barras de progreso 3D proyectadas en pantalla -->
+  <div id="world-overlays"></div>
+
+  <!-- HUD en partida -->
+  <div id="hud" class="hidden">
+    <!-- Barra superior: tarjetas de pedidos -->
+    <div id="orders-bar" aria-label="Pedidos activos"></div>
+
+    <!-- Panel superior derecho: puntaje, propinas, reloj y botones -->
+    <div id="top-right-panel">
+      <div class="stat-pill clock-pill" title="Tiempo restante del turno">
+        <span class="stat-icon">🕒</span>
+        <span id="hud-timer">03:00</span>
+      </div>
+      <div class="stat-pill score-pill" title="Puntaje total">
+        <span class="stat-icon">⭐</span>
+        <span id="hud-score">0</span>
+      </div>
+      <div class="stat-pill tips-pill" title="Propinas acumuladas">
+        <span class="stat-icon">🪙</span>
+        <span id="hud-tips">$0</span>
+      </div>
+      <div class="stat-pill streak-pill hidden" id="hud-streak-pill" title="Racha de entregas">
+        <span class="stat-icon">🔥</span>
+        <span id="hud-streak">x1</span>
+      </div>
+      <button id="btn-mute" class="hud-btn" title="Silenciar / Activar sonido (M)">🔊</button>
+      <button id="btn-help" class="hud-btn" title="Ayuda de controles (H)">❓</button>
+      <button id="btn-pause" class="hud-btn" title="Pausa (Esc)">⏸️</button>
+    </div>
+
+    <!-- Notificaciones flotantes (entregas, propinas, alertas) -->
+    <div id="toast-container"></div>
+
+    <!-- Mensajes rápidos (solo multijugador) -->
+    <div id="quick-chat-bar" class="hidden">
+      <button class="quick-btn" data-msg="🔥 ¡Se quema!">🔥 ¡Se quema!</button>
+      <button class="quick-btn" data-msg="🌶️ ¡Falta ají!">🌶️ ¡Falta ají!</button>
+      <button class="quick-btn" data-msg="🍽️ ¡Falta plato!">🍽️ ¡Falta plato!</button>
+      <button class="quick-btn" data-msg="✅ ¡Entregando!">✅ ¡Entregando!</button>
+    </div>
+
+    <!-- Guía rápida inferior de controles -->
+    <div id="controls-bar">
+      <div class="ctrl-chip"><kbd>WASD</kbd> / <kbd>Flechas</kbd> Mover</div>
+      <div class="ctrl-chip"><kbd>E</kbd> Agarrar / Soltar</div>
+      <div class="ctrl-chip"><kbd>Q</kbd> Picar / Amasar / Lavar</div>
+      <div class="ctrl-chip"><kbd>G</kbd> Extintor (mantener)</div>
+      <div class="ctrl-chip"><kbd>L</kbd> Lanzar</div>
+    </div>
+
+    <!-- Indicador contextual de acción sobre la estación/objeto cercano -->
+    <div id="interaction-hint" class="hidden"></div>
+
+    <!-- Controles táctiles para celular (orientación horizontal) -->
+    <div id="touch-controls" class="hidden">
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+
+      <div id="touch-buttons">
+        <button class="touch-btn btn-l" data-action="KeyL" title="Lanzar">L<span>Lanzar</span></button>
+        <button class="touch-btn btn-g" data-action="KeyG" title="Extintor">G<span>Extintor</span></button>
+        <button class="touch-btn btn-q" data-action="KeyQ" title="Picar/Amasar/Lavar">Q<span>Picar</span></button>
+        <button class="touch-btn btn-e" data-action="KeyE" title="Agarrar/Soltar">E<span>Agarrar</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aviso de girar el celular a horizontal -->
+  <div id="rotate-overlay" class="hidden">
+    <div class="rotate-card">
+      <div class="rotate-icon">📱↻</div>
+      <h2>Gira tu celular</h2>
+      <p>Para jugar más cómodo, usa el teléfono en <strong>orientación horizontal</strong>.</p>
+    </div>
+  </div>
+
+  <!-- Menú Principal -->
+  <div id="main-menu" class="modal-backdrop">
+    <div class="menu-card">
+      <div class="colombia-ribbon">
+        <span class="stripe yellow"></span>
+        <span class="stripe blue"></span>
+        <span class="stripe red"></span>
+      </div>
+      <div class="menu-badge">FASE 1 • PUESTO CALLEJERO 3D</div>
+      <h1 class="game-title">Sazón Callejero</h1>
+      <p class="game-subtitle">¡Cocina típica colombiana a toda velocidad!</p>
+      <div id="startup-warning" class="hidden" style="background:#ffe3de;border:2px solid #e63946;color:#9e1f16;border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:0.86rem;font-weight:700;text-align:left;"></div>
+
+      <div class="level-preview">
+        <div class="level-tag">Nivel 1 — Fritanga de Esquina</div>
+        <p class="level-desc">
+          Prepara <strong>Empanadas</strong> y <strong>Papas Rellenas</strong> con ají picado.
+          ¡No dejes que el aceite queme la comida ni que el fuego se propague!
+        </p>
+      </div>
+
+      <div class="menu-actions">
+        <input type="text" id="input-nickname" class="text-input" placeholder="Tu apodo (ej. Angie)" maxlength="16" />
+        <button id="btn-play-solo" class="btn-primary">🍳 Jugar Solo (Nivel 1)</button>
+        <div class="menu-row-two">
+          <button id="btn-create-room" class="btn-secondary">🌐 Crear Sala</button>
+          <button id="btn-open-join" class="btn-secondary">🔗 Unirse a Sala</button>
+        </div>
+      </div>
+
+      <div class="controls-summary">
+        <h3>Controles</h3>
+        <div class="controls-grid">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o <kbd>Flechas</kbd> — Moverse</div>
+          <div><kbd>E</kbd> — Agarrar / Soltar objetos y extintor</div>
+          <div><kbd>Q</kbd> (mantener) — Picar, amasar y lavar platos</div>
+          <div><kbd>G</kbd> — Agarrar extintor y mantener para rociar</div>
+          <div><kbd>L</kbd> — Lanzar objeto hacia adelante</div>
+        </div>
+      </div>
+      <div class="audio-controls-box">
+        <label>🎵 Música <input type="range" id="menu-music-vol" min="0" max="100" value="65" /></label>
+        <label>🔔 Efectos <input type="range" id="menu-sfx-vol" min="0" max="100" value="80" /></label>
+        <button id="btn-menu-mute" class="btn-secondary small-btn">🔊 Sonido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Unirse a Sala -->
+  <div id="join-modal" class="modal-backdrop hidden">
+    <div class="menu-card compact">
+      <h2>Unirse a Sala</h2>
+      <p class="game-subtitle">Ingresa el código de 5 letras que compartió el anfitrión.</p>
+      <div class="menu-actions">
+        <input type="text" id="input-room-code" class="text-input code-input" placeholder="CÓDIGO (ej. A3K9P)" maxlength="5" />
+        <button id="btn-confirm-join" class="btn-primary">🔗 Entrar a la Sala</button>
+        <button id="btn-cancel-join" class="btn-secondary">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sala de Espera (Lobby) -->
+  <div id="lobby-modal" class="modal-backdrop hidden">
+    <div class="menu-card">
+      <div class="colombia-ribbon">
+        <span class="stripe yellow"></span>
+        <span class="stripe blue"></span>
+        <span class="stripe red"></span>
+      </div>
+      <h2>Sala de Espera</h2>
+      <div class="room-code-box">
+        <span>Código: <strong id="lobby-code">-----</strong></span>
+        <button id="btn-copy-link" class="btn-secondary small-btn">📋 Copiar enlace</button>
+      </div>
+
+      <div class="lobby-level-row">
+        <label for="lobby-level-select">Nivel:</label>
+        <select id="lobby-level-select" class="text-input">
+          <option value="1">Nivel 1 — Fritanga de Esquina</option>
+          <option value="2" disabled>Nivel 2 — Arepas (Fase 4)</option>
+          <option value="3" disabled>Nivel 3 — Ajiaco (Fase 4)</option>
+          <option value="4" disabled>Nivel 4 — Bandeja Paisa (Fase 4)</option>
+        </select>
+      </div>
+
+      <div id="lobby-players-list" class="lobby-players"></div>
+
+      <div class="color-picker-row">
+        <span>Tu color:</span>
+        <button class="color-dot" data-color="0" style="background:#ff6b35"></button>
+        <button class="color-dot" data-color="1" style="background:#2ec4b6"></button>
+        <button class="color-dot" data-color="2" style="background:#ffd13b"></button>
+        <button class="color-dot" data-color="3" style="background:#8338ec"></button>
+        <button class="color-dot" data-color="4" style="background:#e63946"></button>
+        <button class="color-dot" data-color="5" style="background:#3a86ff"></button>
+      </div>
+
+      <div class="menu-actions">
+        <button id="btn-toggle-ready" class="btn-secondary">⏳ Marcar Listo</button>
+        <button id="btn-start-online" class="btn-primary hidden">🍳 Iniciar Partida</button>
+        <button id="btn-leave-lobby" class="btn-danger">🚪 Salir de la Sala</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Pausa -->
+  <div id="pause-modal" class="modal-backdrop hidden">
+    <div class="menu-card compact">
+      <h2>Juego en Pausa</h2>
+      <div class="audio-controls-box">
+        <label>🎵 Música <input type="range" id="pause-music-vol" min="0" max="100" value="65" /></label>
+        <label>🔔 Efectos <input type="range" id="pause-sfx-vol" min="0" max="100" value="80" /></label>
+      </div>
+      <div class="menu-actions">
+        <button id="btn-resume" class="btn-primary">▶️ Continuar</button>
+        <button id="btn-restart" class="btn-secondary">🔄 Reiniciar Nivel</button>
+        <button id="btn-back-menu" class="btn-danger">🏠 Menú Principal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Ayuda -->
+  <div id="help-modal" class="modal-backdrop hidden">
+    <div class="menu-card">
+      <h2>¿Cómo cocinar en Nivel 1?</h2>
+      <div class="recipe-guide">
+        <div class="guide-item">
+          <span class="guide-emoji">🥟</span>
+          <div>
+            <strong>Empanada (Carne o Papa):</strong> Toma <em>Masa</em> → Amasa con <kbd>Q</kbd> en tabla → Combina con <em>Carne</em> o <em>Papa picada</em> → Fríe en la <em>Paila</em> → Sirve en <em>Plato</em> con <em>Ají picado</em>.
+          </div>
+        </div>
+        <div class="guide-item">
+          <span class="guide-emoji">🥔</span>
+          <div>
+            <strong>Papa Rellena:</strong> Toma <em>Papa</em> → Pica con <kbd>Q</kbd> en tabla → Combina con <em>Carne</em> → Fríe en la <em>Paila</em> → Sirve en <em>Plato</em> con <em>Ají picado</em>.
+          </div>
+        </div>
+        <div class="guide-item">
+          <span class="guide-emoji">🧯</span>
+          <div>
+            <strong>¡Fuego!:</strong> Si algo se quema, presiona <kbd>G</kbd> junto al extintor y mantén <kbd>G</kbd> frente al fuego. Suelta con <kbd>E</kbd> y bota lo quemado en la caneca.
+          </div>
+        </div>
+        <div class="guide-item">
+          <span class="guide-emoji">🍽️</span>
+          <div>
+            <strong>Platos sucios:</strong> Después de entregar, los platos vuelven sucios al lavaplatos. Lávalos manteniendo <kbd>Q</kbd>.
+          </div>
+        </div>
+      </div>
+      <button id="btn-close-help" class="btn-primary">¡Entendido!</button>
+    </div>
+  </div>
+
+  <!-- Modal de Resultados / Fin de Nivel -->
+  <div id="results-modal" class="modal-backdrop hidden">
+    <div class="menu-card">
+      <h2 id="results-title">¡Turno Terminado!</h2>
+      <div id="results-stars" class="stars-row">☆☆☆</div>
+      <div class="results-stats">
+        <div class="res-row"><span>Pedidos entregados</span><strong id="res-delivered">0</strong></div>
+        <div class="res-row"><span>Pedidos perdidos</span><strong id="res-failed">0</strong></div>
+        <div class="res-row"><span>Propinas</span><strong id="res-tips">$0</strong></div>
+        <div class="res-row total"><span>Puntaje Final</span><strong id="res-score">0</strong></div>
+      </div>
+      <p id="results-message" class="results-msg"></p>
+      <div class="menu-actions">
+        <button id="btn-play-again" class="btn-primary">🔄 Jugar de Nuevo</button>
+        <button id="btn-results-menu" class="btn-secondary">🏠 Menú Principal</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var warn = document.getElementById('startup-warning');
+      setTimeout(function () {
+        if (!window.__SAZON_READY && warn) {
+          warn.innerHTML = '⚠️ <strong>No se pudo iniciar el motor 3D.</strong><br>Revisa tu conexión a internet (para cargar Three.js) o abre la consola (F12) para ver el detalle.';
+          warn.classList.remove('hidden');
+        }
+      }, 3500);
+    });
+  </script>
+</body>
+</html>

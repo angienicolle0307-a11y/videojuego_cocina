@@ -1,0 +1,16 @@
+{
+  "name": "sazon-callejero",
+  "version": "1.0.0",
+  "description": "Videojuego 3D de cocina cooperativa colombiana en línea (Three.js + Socket.IO)",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.1",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
